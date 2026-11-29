@@ -32,6 +32,18 @@
         </div>
     </div>
 
+    @if ($errors->any())
+        <div class="alert alert-danger alert-dismissible fade show shadow-sm border-0 mb-4" role="alert">
+            <div class="fw-bold mb-1"><i class="bi bi-exclamation-triangle-fill me-1"></i> Gagal menyimpan pembayaran:</div>
+            <ul class="mb-0 small">
+                @foreach ($errors->all() as $error)
+                    <li>{{ $error }}</li>
+                @endforeach
+            </ul>
+            <button type="button" class="btn-close" data-bs-dismiss="alert"></button>
+        </div>
+    @endif
+
     <!-- Currency Snapshot Alert -->
     <div class="card border-0 shadow-sm rounded-3 mb-4 bg-white border-start border-4 border-info">
         <div class="card-body py-3 d-flex flex-wrap align-items-center justify-content-between gap-3">
@@ -201,46 +213,56 @@
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Mata Uang Pembayaran <span class="text-danger">*</span></label>
-                        <select name="payment_currency" class="form-select" required>
-                            <option value="SAR" selected>SAR - Saudi Riyal</option>
-                            <option value="IDR">IDR - Indonesian Rupiah</option>
+                        <select name="payment_currency" id="payment_currency" class="form-select" required>
+                            <option value="SAR" {{ old('payment_currency', 'SAR') === 'SAR' ? 'selected' : '' }}>SAR - Saudi Riyal</option>
+                            <option value="IDR" {{ old('payment_currency') === 'IDR' ? 'selected' : '' }}>IDR - Indonesian Rupiah</option>
                         </select>
                     </div>
 
                     <div class="mb-3">
                         <label class="form-label fw-semibold small">Nominal yang Disetor <span class="text-danger">*</span></label>
-                        <input type="number" step="0.01" name="payment_amount" class="form-control" value="{{ $invoice->remaining_amount_sar }}" required>
+                        <input type="number" step="0.01" min="0.01" name="payment_amount" id="payment_amount" class="form-control" value="{{ old('payment_amount', number_format((float) $invoice->remaining_amount_sar, 2, '.', '')) }}" required>
                     </div>
 
                     <div class="mb-3">
-                        <label class="form-label fw-semibold small">Kurs Konversi (Opsional, Default Live)</span></label>
-                        <input type="number" step="0.01" name="payment_exchange_rate" class="form-control" value="{{ $liveRate['rate'] }}">
-                        <div class="form-text small">Biarkan sesuai kurs live (Rp {{ number_format($liveRate['rate'], 2) }}) jika tidak ada kesepakatan kurs khusus.</div>
+                        <label class="form-label fw-semibold small">Kurs Konversi (Opsional, Default Live)</label>
+                        <input type="number" step="any" min="100" name="payment_exchange_rate" id="payment_exchange_rate" class="form-control" value="{{ old('payment_exchange_rate', number_format((float) $liveRate['rate'], 4, '.', '')) }}">
+                        <div class="form-text small">Biarkan sesuai kurs live (Rp {{ number_format($liveRate['rate'], 2, ',', '.') }}) jika tidak ada kesepakatan kurs khusus.</div>
                     </div>
 
                     <div class="row g-2 mb-3">
                         <div class="col-6">
                             <label class="form-label fw-semibold small">Tanggal Bayar <span class="text-danger">*</span></label>
-                            <input type="date" name="payment_date" class="form-control" value="{{ date('Y-m-d') }}" required>
+                            <input type="date" name="payment_date" class="form-control" value="{{ old('payment_date', date('Y-m-d')) }}" required>
                         </div>
                         <div class="col-6">
                             <label class="form-label fw-semibold small">Tipe Pembayaran <span class="text-danger">*</span></label>
                             <select name="payment_type" class="form-select" required>
-                                <option value="dp">Uang Muka (DP)</option>
-                                <option value="cicilan">Cicilan</option>
-                                <option value="pelunasan" selected>Pelunasan</option>
+                                <option value="dp" {{ old('payment_type') === 'dp' ? 'selected' : '' }}>Uang Muka (DP)</option>
+                                <option value="cicilan" {{ old('payment_type') === 'cicilan' ? 'selected' : '' }}>Cicilan</option>
+                                <option value="pelunasan" {{ old('payment_type', 'pelunasan') === 'pelunasan' ? 'selected' : '' }}>Pelunasan</option>
                             </select>
                         </div>
                     </div>
 
-                    <div class="mb-3">
-                        <label class="form-label fw-semibold small">Metode &amp; Bank</label>
-                        <input type="text" name="bank_name" class="form-control" placeholder="Contoh: Transfer BSI / Al Rajhi Bank">
+                    <div class="row g-2 mb-3">
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Metode Pembayaran <span class="text-danger">*</span></label>
+                            <select name="payment_method" class="form-select" required>
+                                <option value="transfer" {{ old('payment_method', 'transfer') === 'transfer' ? 'selected' : '' }}>Transfer Bank</option>
+                                <option value="cash_riyal" {{ old('payment_method') === 'cash_riyal' ? 'selected' : '' }}>CASH RIYAL (SAR)</option>
+                                <option value="tunai" {{ old('payment_method') === 'tunai' ? 'selected' : '' }}>Tunai / Cash IDR</option>
+                            </select>
+                        </div>
+                        <div class="col-6">
+                            <label class="form-label fw-semibold small">Bank / Rekening</label>
+                            <input type="text" name="bank_name" class="form-control" value="{{ old('bank_name') }}" placeholder="Contoh: BSI / Al Rajhi / Cash">
+                        </div>
                     </div>
 
                     <div class="mb-0">
                         <label class="form-label fw-semibold small">Keterangan / Catatan</label>
-                        <input type="text" name="notes" class="form-control" placeholder="Referensi pembayaran...">
+                        <input type="text" name="notes" class="form-control" value="{{ old('notes') }}" placeholder="Referensi pembayaran...">
                     </div>
                 </div>
                 <div class="modal-footer">

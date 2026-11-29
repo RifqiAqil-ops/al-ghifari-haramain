@@ -147,6 +147,34 @@
         </table>
     </div>
 
+    @if($invoice->payments->isNotEmpty())
+    <div style="clear: both; margin-top: 25px;">
+        <strong>Riwayat Pembayaran:</strong>
+        <table class="table">
+            <thead>
+                <tr>
+                    <th>No Kwitansi</th>
+                    <th>Tanggal</th>
+                    <th>Metode</th>
+                    <th>Nominal Disetor</th>
+                    <th class="text-right">Ekuivalen SAR</th>
+                </tr>
+            </thead>
+            <tbody>
+                @foreach($invoice->payments->where('status', 'valid') as $pay)
+                <tr>
+                    <td>{{ $pay->payment_number }}</td>
+                    <td>{{ $pay->payment_date->format('d/m/Y') }}</td>
+                    <td>{{ strtoupper(str_replace('_', ' ', $pay->payment_method)) }} {{ $pay->bank_name ? '(' . $pay->bank_name . ')' : '' }}</td>
+                    <td>{{ $pay->payment_currency }} {{ number_format($pay->payment_amount, 2, ',', '.') }}</td>
+                    <td class="text-right">SAR {{ number_format($pay->equivalent_amount_sar, 2, ',', '.') }}</td>
+                </tr>
+                @endforeach
+            </tbody>
+        </table>
+    </div>
+    @endif
+
     <div style="clear: both; margin-top: 40px; padding-top: 20px; border-top: 1px solid #ddd;">
         <strong>Syarat &amp; Ketentuan:</strong>
         <p style="font-size: 12px; color: #555;">{{ $invoice->payment_terms }}</p>

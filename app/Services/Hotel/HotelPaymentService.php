@@ -4,7 +4,7 @@ namespace App\Services\Hotel;
 
 use App\Models\HotelInvoice;
 use App\Models\HotelPayment;
-use Carbon\Carbon;
+use DomainException;
 use Illuminate\Support\Facades\DB;
 
 class HotelPaymentService
@@ -18,12 +18,29 @@ class HotelPaymentService
 
     /**
      * Record mixed-currency payment (SAR or IDR), calculate equivalence, and record FX gain/loss.
+     *
+     * @throws DomainException
      */
     public function recordPayment(HotelInvoice $invoice, array $data): HotelPayment
     {
         return DB::transaction(function () use ($invoice, $data) {
-            $paymentCurrency = strtoupper($data['payment_currency'] ?? 'SAR');
-            $paymentAmount = (float) $data['payment_amount'];
+            /** @var HotelInvoice $lockedInvoice */
+            $lockedInvoice = HotelInvoice::whereKey($invoice->id)->lockForUpdate()->firstOrFail();
+
+            if ($lockedInvoice->status === 'batal') {
+                throw new DomainException('Pembayaran tidak dapat dicatat karena invoice sudah dibatalkan.');
+            }
+
+            if ($lockedInvoice->status === 'lunas' || (float) $lockedInvoice->remaining_amount_sar <= 0.05) {
+                throw new DomainException('Invoice ini sudah lunas dan tidak memiliki sisa tagihan.');
+            }
+
+            $paymentCurrency = strtoupper((string) ($data['payment_currency'] ?? 'SAR'));
+            $paymentAmount = round((float) $data['payment_amount'], 2);
+
+            if ($paymentAmount <= 0) {
+                throw new DomainException('Nominal pembayaran harus lebih besar dari 0.');
+            }
 
             // Determine conversion rate used for payment
             if (!empty($data['payment_exchange_rate'])) {
@@ -33,32 +50,54 @@ class HotelPaymentService
                 $paymentRate = (float) $latest['rate'];
             }
 
-            $invoiceSnapshotRate = (float) $invoice->exchange_rate_snapshot;
+            if ($paymentRate <= 0) {
+                throw new DomainException('Kurs konversi pembayaran harus lebih besar dari 0.');
+            }
+
+            $invoiceSnapshotRate = (float) $lockedInvoice->exchange_rate_snapshot;
 
             // Calculate Equivalence in both currencies & FX difference
             if ($paymentCurrency === 'SAR') {
                 $equivalentSar = $paymentAmount;
                 $equivalentIdr = round($paymentAmount * $paymentRate, 2);
-                
+
                 // FX difference between payment day rate vs invoice snapshot rate
-                // If payment converted to IDR yields more than snapshot, that's a Gain
                 $expectedIdrAtInvoiceRate = round($paymentAmount * $invoiceSnapshotRate, 2);
-                $fxGainLossIdr = $equivalentIdr - $expectedIdrAtInvoiceRate;
+                $fxGainLossIdr = round($equivalentIdr - $expectedIdrAtInvoiceRate, 2);
             } else { // IDR payment
                 $equivalentIdr = $paymentAmount;
-                $equivalentSar = round($paymentAmount / max(1, $paymentRate), 2);
-                
-                // If customer pays in IDR, what was expected at invoice rate vs what was paid
+                $equivalentSar = round($paymentAmount / $paymentRate, 2);
+
+                // FX difference between actual IDR paid vs expected IDR at invoice snapshot rate
                 $expectedIdrAtInvoiceRate = round($equivalentSar * $invoiceSnapshotRate, 2);
-                $fxGainLossIdr = $paymentAmount - $expectedIdrAtInvoiceRate;
+                $fxGainLossIdr = round($paymentAmount - $expectedIdrAtInvoiceRate, 2);
             }
 
-            $paymentNumber = 'PAY-HTL-' . date('Ym') . '-' . str_pad((HotelPayment::count() + 1), 4, '0', STR_PAD_LEFT);
+            $currentRemainingSar = (float) $lockedInvoice->remaining_amount_sar;
+            // Reject overpayment explicitly (allow 0.05 SAR rounding tolerance)
+            if ($equivalentSar > ($currentRemainingSar + 0.05)) {
+                throw new DomainException(
+                    'Nominal pembayaran (ekuivalen SAR ' . number_format($equivalentSar, 2, ',', '.') .
+                    ') melebihi sisa tagihan (SAR ' . number_format($currentRemainingSar, 2, ',', '.') . ').'
+                );
+            }
+
+            // Snap equivalentSar to exact remaining if within rounding tolerance for full settlement
+            if (abs($currentRemainingSar - $equivalentSar) <= 0.05) {
+                $equivalentSar = $currentRemainingSar;
+            }
+
+            $nextSeq = ((int) HotelPayment::withTrashed()->max('id')) + 1;
+            $paymentNumber = 'PAY-HTL-' . date('Ym') . '-' . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            while (HotelPayment::withTrashed()->where('payment_number', $paymentNumber)->exists()) {
+                $nextSeq++;
+                $paymentNumber = 'PAY-HTL-' . date('Ym') . '-' . str_pad((string) $nextSeq, 4, '0', STR_PAD_LEFT);
+            }
 
             $payment = HotelPayment::create([
                 'payment_number' => $paymentNumber,
-                'invoice_id' => $invoice->id,
-                'customer_id' => $invoice->customer_id,
+                'invoice_id' => $lockedInvoice->id,
+                'customer_id' => $lockedInvoice->customer_id,
                 'payment_date' => $data['payment_date'] ?? now()->toDateString(),
                 'payment_currency' => $paymentCurrency,
                 'payment_amount' => $paymentAmount,
@@ -77,31 +116,38 @@ class HotelPaymentService
                 'recorded_by' => auth()->id(),
             ]);
 
-            // Update Invoice Paid and Remaining balances
-            $newPaidSar = (float) $invoice->paid_amount_sar + $equivalentSar;
-            $newRemainingSar = max(0, (float) $invoice->total_amount_sar - $newPaidSar);
-            
-            $newPaidIdr = (float) $invoice->paid_amount_idr + $equivalentIdr;
-            $newRemainingIdr = max(0, (float) $invoice->total_amount_idr - $newPaidIdr);
+            // Recalculate accumulated valid payments directly from database to prevent double counting
+            $accumulatedPaidSar = round((float) HotelPayment::where('invoice_id', $lockedInvoice->id)
+                ->where('status', 'valid')
+                ->sum('equivalent_amount_sar'), 2);
 
-            $status = 'sebagian';
-            if ($newRemainingSar <= 0.05) { // Decimal tolerance
+            $accumulatedPaidIdr = round((float) HotelPayment::where('invoice_id', $lockedInvoice->id)
+                ->where('status', 'valid')
+                ->sum('equivalent_amount_idr'), 2);
+
+            $totalSar = (float) $lockedInvoice->total_amount_sar;
+            $newRemainingSar = max(0.0, round($totalSar - $accumulatedPaidSar, 2));
+
+            if ($newRemainingSar <= 0.05) {
                 $status = 'lunas';
-                $newRemainingSar = 0;
-                $newRemainingIdr = 0;
+                $newRemainingSar = 0.0;
+                $newRemainingIdr = 0.0;
+            } else {
+                $status = 'sebagian';
+                $newRemainingIdr = round($newRemainingSar * $invoiceSnapshotRate, 2);
             }
 
-            $invoice->update([
-                'paid_amount_sar' => $newPaidSar,
+            $lockedInvoice->update([
+                'paid_amount_sar' => $accumulatedPaidSar,
                 'remaining_amount_sar' => $newRemainingSar,
-                'paid_amount_idr' => $newPaidIdr,
+                'paid_amount_idr' => $accumulatedPaidIdr,
                 'remaining_amount_idr' => $newRemainingIdr,
                 'status' => $status,
             ]);
 
             // Sync reservation payment status
-            if ($invoice->reservation) {
-                $invoice->reservation->update([
+            if ($lockedInvoice->reservation) {
+                $lockedInvoice->reservation->update([
                     'payment_status' => $status === 'lunas' ? 'lunas' : 'sebagian',
                     'status' => $status === 'lunas' ? 'confirmed' : 'partially_paid',
                 ]);

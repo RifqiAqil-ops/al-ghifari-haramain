@@ -288,4 +288,188 @@ class HotelBusinessManagementTest extends TestCase
         $this->assertStringContainsString('SAR', $reply['content']);
         $this->assertStringContainsString('Kurs Acuan', $reply['content']);
     }
+
+    public function test_http_full_sar_payment_pelunasan_updates_invoice_and_renders_history(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $reservationService = new HotelReservationService($this->fxService);
+        $invoiceService = new HotelInvoiceService($this->fxService);
+
+        // Exact scenario: SAR 11,850 (e.g., 5 nights * 1 room * 2,370 SAR)
+        $reservation = $reservationService->createReservation([
+            'customer_id' => $this->customer->id,
+            'check_in_date' => '2026-12-01',
+            'check_out_date' => '2026-12-06',
+            'items' => [
+                [
+                    'hotel_id' => $this->hotelMakkah->id,
+                    'room_type_id' => $this->roomDouble->id,
+                    'room_quantity' => 1,
+                    'purchase_rate_per_night_sar' => 2000.00,
+                    'selling_rate_per_night_sar' => 2370.00,
+                ]
+            ],
+        ]);
+
+        $invoice = $invoiceService->createInvoiceFromReservation($reservation, [
+            'exchange_rate' => 4893.50,
+        ]);
+
+        $this->assertEquals(11850.00, (float) $invoice->total_amount_sar);
+        $this->assertEquals(11850.00, (float) $invoice->remaining_amount_sar);
+
+        // Ensure invoice show page has the payment_method field
+        $showBefore = $this->get(route('hotel.invoices.show', $invoice));
+        $showBefore->assertStatus(200);
+        $showBefore->assertSee('name="payment_method"', false);
+
+        // Submit full SAR payment (Pelunasan, CASH RIYAL)
+        $response = $this->post(route('hotel.invoices.payments.store', $invoice), [
+            'payment_currency' => 'SAR',
+            'payment_amount' => '11850.00',
+            'payment_exchange_rate' => '4893.5000',
+            'payment_date' => '2026-11-30',
+            'payment_type' => 'pelunasan',
+            'payment_method' => 'cash_riyal',
+            'bank_name' => 'CASH RIYAL',
+        ]);
+
+        $response->assertRedirect(route('hotel.invoices.show', $invoice));
+        $response->assertSessionHas('toast_success');
+        $response->assertSessionHasNoErrors();
+
+        $invoice->refresh();
+        $this->assertEquals(11850.00, (float) $invoice->paid_amount_sar);
+        $this->assertEquals(0.00, (float) $invoice->remaining_amount_sar);
+        $this->assertEquals('lunas', $invoice->status);
+        $this->assertDatabaseHas('hotel_payments', [
+            'invoice_id' => $invoice->id,
+            'payment_currency' => 'SAR',
+            'payment_amount' => 11850.00,
+            'payment_type' => 'pelunasan',
+            'payment_method' => 'cash_riyal',
+            'status' => 'valid',
+        ]);
+
+        // Refresh page & verify updated amounts and payment history
+        $showAfter = $this->get(route('hotel.invoices.show', $invoice));
+        $showAfter->assertStatus(200);
+        $showAfter->assertSee('SAR 11.850,00');
+        $showAfter->assertSee('SAR 0,00');
+        $showAfter->assertSee('PAY-HTL-');
+
+        // Verify print/PDF view includes payment history
+        $printView = $this->get(route('hotel.invoices.print', $invoice));
+        $printView->assertStatus(200);
+        $printView->assertSee('PAY-HTL-');
+        $printView->assertSee('LUNAS');
+    }
+
+    public function test_http_partial_sar_and_full_idr_payments_work_accurately(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $reservationService = new HotelReservationService($this->fxService);
+        $invoiceService = new HotelInvoiceService($this->fxService);
+
+        $reservation = $reservationService->createReservation([
+            'customer_id' => $this->customer->id,
+            'check_in_date' => '2026-12-01',
+            'check_out_date' => '2026-12-06',
+            'items' => [
+                [
+                    'hotel_id' => $this->hotelMakkah->id,
+                    'room_type_id' => $this->roomDouble->id,
+                    'room_quantity' => 1,
+                    'purchase_rate_per_night_sar' => 800.00,
+                    'selling_rate_per_night_sar' => 1000.00, // 5000 SAR
+                ]
+            ],
+        ]);
+
+        $invoice = $invoiceService->createInvoiceFromReservation($reservation, [
+            'exchange_rate' => 4200.00,
+        ]);
+
+        // 1. Partial SAR payment (2000 SAR)
+        $res1 = $this->post(route('hotel.invoices.payments.store', $invoice), [
+            'payment_currency' => 'SAR',
+            'payment_amount' => 2000.00,
+            'payment_exchange_rate' => 4200.00,
+            'payment_date' => '2026-11-30',
+            'payment_type' => 'dp',
+            'payment_method' => 'transfer',
+        ]);
+        $res1->assertRedirect(route('hotel.invoices.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertEquals(2000.00, (float) $invoice->paid_amount_sar);
+        $this->assertEquals(3000.00, (float) $invoice->remaining_amount_sar);
+        $this->assertEquals('sebagian', $invoice->status);
+
+        // 2. Remaining paid in IDR (3000 SAR * 4300 = 12,900,000 IDR)
+        $res2 = $this->post(route('hotel.invoices.payments.store', $invoice), [
+            'payment_currency' => 'IDR',
+            'payment_amount' => 12900000.00,
+            'payment_exchange_rate' => 4300.00,
+            'payment_date' => '2026-11-30',
+            'payment_type' => 'pelunasan',
+            'payment_method' => 'transfer',
+        ]);
+        $res2->assertRedirect(route('hotel.invoices.show', $invoice));
+
+        $invoice->refresh();
+        $this->assertEquals(5000.00, (float) $invoice->paid_amount_sar);
+        $this->assertEquals(0.00, (float) $invoice->remaining_amount_sar);
+        $this->assertEquals('lunas', $invoice->status);
+        // Snapshot rate on invoice must remain 4200.00
+        $this->assertEquals(4200.00, (float) $invoice->exchange_rate_snapshot);
+    }
+
+    public function test_overpayment_is_rejected_and_rolls_back_cleanly(): void
+    {
+        $this->actingAs($this->superAdmin);
+
+        $reservationService = new HotelReservationService($this->fxService);
+        $invoiceService = new HotelInvoiceService($this->fxService);
+
+        $reservation = $reservationService->createReservation([
+            'customer_id' => $this->customer->id,
+            'check_in_date' => '2026-12-01',
+            'check_out_date' => '2026-12-06',
+            'items' => [
+                [
+                    'hotel_id' => $this->hotelMakkah->id,
+                    'room_type_id' => $this->roomDouble->id,
+                    'room_quantity' => 1,
+                    'purchase_rate_per_night_sar' => 800.00,
+                    'selling_rate_per_night_sar' => 1000.00, // 5000 SAR
+                ]
+            ],
+        ]);
+
+        $invoice = $invoiceService->createInvoiceFromReservation($reservation, [
+            'exchange_rate' => 4200.00,
+        ]);
+
+        // Attempt overpayment of 6000 SAR on 5000 SAR invoice
+        $response = $this->post(route('hotel.invoices.payments.store', $invoice), [
+            'payment_currency' => 'SAR',
+            'payment_amount' => 6000.00,
+            'payment_exchange_rate' => 4200.00,
+            'payment_date' => '2026-11-30',
+            'payment_type' => 'pelunasan',
+            'payment_method' => 'cash_riyal',
+        ]);
+
+        $response->assertRedirect(route('hotel.invoices.show', $invoice));
+        $response->assertSessionHas('toast_danger');
+
+        $invoice->refresh();
+        $this->assertEquals(0.00, (float) $invoice->paid_amount_sar);
+        $this->assertEquals(5000.00, (float) $invoice->remaining_amount_sar);
+        $this->assertEquals('issued', $invoice->status);
+        $this->assertEquals(0, HotelPayment::where('invoice_id', $invoice->id)->count());
+    }
 }
