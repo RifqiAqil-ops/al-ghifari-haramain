@@ -17,6 +17,9 @@ class AiMessage extends Model
         'grounding_data',
         'tokens_used',
         'provider',
+        'mode',
+        'intent',
+        'feedback',
     ];
 
     protected function casts(): array

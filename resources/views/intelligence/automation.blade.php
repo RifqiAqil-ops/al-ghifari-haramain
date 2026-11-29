@@ -17,6 +17,75 @@
         </div>
     </div>
 
+    <!-- Controlled Autonomous Execution Proposals (Human-in-the-Loop) -->
+    <div class="card border-0 shadow-sm rounded-3 mb-4">
+        <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+            <h5 class="card-title mb-0 fw-bold fs-6">
+                <i class="bi bi-shield-check text-warning me-2"></i>Antrean Persetujuan Tindakan AI ({{ $proposals->where('status', 'pending_approval')->count() }} Menunggu)
+            </h5>
+            <form action="{{ route('intelligence.automation.proposals.generate') }}" method="POST">
+                @csrf
+                <button type="submit" class="btn btn-sm btn-outline-primary">
+                    <i class="bi bi-magic me-1"></i> Siapkan Proposal Tindakan
+                </button>
+            </form>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>Proposal Tindakan</th>
+                            <th>Risiko</th>
+                            <th>Status</th>
+                            <th>Diputuskan Oleh</th>
+                            <th class="text-end">Persetujuan Manusia</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($proposals as $prop)
+                        <tr>
+                            <td>
+                                <div class="fw-bold text-dark">{{ $prop->title }}</div>
+                                <div class="text-muted small">{{ $prop->description }}</div>
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ $prop->risk_level === 'high' ? 'danger' : ($prop->risk_level === 'medium' ? 'warning text-dark' : 'info') }}">
+                                    {{ strtoupper($prop->risk_level) }}
+                                </span>
+                            </td>
+                            <td>
+                                <span class="badge bg-{{ $prop->status === 'approved' ? 'success' : ($prop->status === 'rejected' ? 'secondary' : 'warning text-dark') }}">
+                                    {{ strtoupper(str_replace('_', ' ', $prop->status)) }}
+                                </span>
+                            </td>
+                            <td>{{ $prop->approver?->name ?? '-' }}</td>
+                            <td class="text-end">
+                                @if($prop->status === 'pending_approval')
+                                <form action="{{ route('intelligence.automation.proposals.approve', $prop) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-success py-0 px-2">Setujui</button>
+                                </form>
+                                <form action="{{ route('intelligence.automation.proposals.reject', $prop) }}" method="POST" class="d-inline">
+                                    @csrf
+                                    <button type="submit" class="btn btn-sm btn-outline-danger py-0 px-2">Tolak</button>
+                                </form>
+                                @else
+                                <span class="text-muted small">{{ $prop->decided_at?->format('d/m/Y H:i') }}</span>
+                                @endif
+                            </td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="5" class="text-center text-muted py-3">Belum ada proposal tindakan AI yang menunggu persetujuan.</td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
     <!-- Active Rules List -->
     <div class="card border-0 shadow-sm rounded-3 mb-4">
         <div class="card-header bg-white border-0 py-3">

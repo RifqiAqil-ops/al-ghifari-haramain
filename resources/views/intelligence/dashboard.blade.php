@@ -121,6 +121,158 @@
         </div>
     </div>
 
+    <!-- Executive Briefing 2.0: Daily, Weekly & Monthly + 3 Priorities -->
+    <div class="row g-4 mb-4">
+        <div class="col-lg-8">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0 fw-bold fs-6">
+                        <i class="bi bi-briefcase-fill text-success me-2"></i>Executive Briefing &amp; Konsolidasi 3 Lini Bisnis
+                    </h5>
+                    <ul class="nav nav-pills nav-fill small" id="briefingTabs" role="tablist">
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link active py-1 px-2" data-bs-toggle="tab" data-bs-target="#tab-daily" type="button">Harian</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-1 px-2" data-bs-toggle="tab" data-bs-target="#tab-weekly" type="button">Mingguan</button>
+                        </li>
+                        <li class="nav-item" role="presentation">
+                            <button class="nav-link py-1 px-2" data-bs-toggle="tab" data-bs-target="#tab-monthly" type="button">Bulanan</button>
+                        </li>
+                    </ul>
+                </div>
+                <div class="card-body tab-content pt-0">
+                    <!-- Daily Tab -->
+                    <div class="tab-pane fade show active" id="tab-daily">
+                        @can('intelligence.financial')
+                        <div class="row g-3 mb-3">
+                            <div class="col-sm-4">
+                                <div class="p-3 rounded-3 bg-light">
+                                    <div class="small text-muted">Kas Masuk Hari Ini</div>
+                                    <div class="fw-bold text-success">Rp {{ number_format($dailyBriefing['today_cash_in_idr'], 0, ',', '.') }}</div>
+                                </div>
+                            </div>
+                            <div class="col-sm-4">
+                                <div class="p-3 rounded-3 bg-light">
+                                    <div class="small text-muted">Pengeluaran Hari Ini</div>
+                                    <div class="fw-bold text-danger">Rp {{ number_format($dailyBriefing['today_expense_idr'], 0, ',', '.') }}</div>
+                                </div>
+                            </div>
+                            <div class="col-sm-4">
+                                <div class="p-3 rounded-3 bg-light">
+                                    <div class="small text-muted">Kurs SAR/IDR ({{ strtoupper($dailyBriefing['exchange_rate']['status']) }})</div>
+                                    <div class="fw-bold text-dark">Rp {{ number_format($dailyBriefing['exchange_rate']['rate'], 2, ',', '.') }}</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="table-responsive">
+                            <table class="table table-sm table-bordered mb-0" style="font-size: 12.5px;">
+                                <thead class="table-light">
+                                    <tr>
+                                        <th>Lini Bisnis</th>
+                                        <th class="text-end">Penjualan / Omzet (IDR)</th>
+                                        <th class="text-end">Kas Masuk (IDR)</th>
+                                        <th class="text-end">Piutang (IDR)</th>
+                                    </tr>
+                                </thead>
+                                <tbody>
+                                    <tr>
+                                        <td><strong>Haji &amp; Umrah</strong></td>
+                                        <td class="text-end">Rp {{ number_format($dailyBriefing['consolidated']['haji_umrah']['sales_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-success">Rp {{ number_format($dailyBriefing['consolidated']['haji_umrah']['cash_in_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-danger">Rp {{ number_format($dailyBriefing['consolidated']['haji_umrah']['receivables_idr'], 0, ',', '.') }}</td>
+                                    </tr>
+                                    <tr>
+                                        <td><strong>Hotel Management</strong> (SAR {{ number_format($dailyBriefing['consolidated']['hotel']['sales_sar'], 2, ',', '.') }})</td>
+                                        <td class="text-end">Rp {{ number_format($dailyBriefing['consolidated']['hotel']['sales_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-success">Rp {{ number_format($dailyBriefing['consolidated']['hotel']['cash_in_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-danger">Rp {{ number_format($dailyBriefing['consolidated']['hotel']['receivables_idr'], 0, ',', '.') }}</td>
+                                    </tr>
+                                    <tr class="table-light fw-bold">
+                                        <td>Total Konsolidasi</td>
+                                        <td class="text-end">Rp {{ number_format($dailyBriefing['consolidated']['consolidated']['total_revenue_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-success">Rp {{ number_format($dailyBriefing['consolidated']['consolidated']['total_cash_inflow_idr'], 0, ',', '.') }}</td>
+                                        <td class="text-end text-danger">Rp {{ number_format($dailyBriefing['consolidated']['consolidated']['total_receivables_idr'], 0, ',', '.') }}</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                        @else
+                        <div class="alert alert-light border small mb-0">
+                            <i class="bi bi-lock me-1"></i> Ringkasan finansial konsolidasi hanya ditampilkan untuk role dengan izin <code>intelligence.financial</code>. Operasional aktif: <strong>{{ $dailyBriefing['active_jamaah'] }} jamaah</strong>, <strong>{{ $dailyBriefing['upcoming_departures'] }} kloter</strong>.
+                        </div>
+                        @endcan
+                    </div>
+
+                    <!-- Weekly Tab -->
+                    <div class="tab-pane fade" id="tab-weekly">
+                        <p class="small text-muted mb-2">Perbandingan <strong>{{ $weeklyReview['current_label'] }}</strong> vs <strong>{{ $weeklyReview['previous_label'] }}</strong> ({{ $weeklyReview['period_range'] }})</p>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="p-3 border rounded-3">
+                                    <div class="fw-bold small mb-1">Haji &amp; Umrah (IDR)</div>
+                                    <div class="small">Kas Masuk Minggu Ini: <strong>Rp {{ number_format($weeklyReview['haji_umrah']['current_cash_in_idr'], 0, ',', '.') }}</strong></div>
+                                    <div class="small text-muted">Minggu Lalu: Rp {{ number_format($weeklyReview['haji_umrah']['previous_cash_in_idr'], 0, ',', '.') }}</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 border rounded-3">
+                                    <div class="fw-bold small mb-1">Bisnis Hotel (SAR)</div>
+                                    <div class="small">Omzet Minggu Ini: <strong>SAR {{ number_format($weeklyReview['hotel']['current_sales_sar'], 2, ',', '.') }}</strong></div>
+                                    <div class="small text-muted">Minggu Lalu: SAR {{ number_format($weeklyReview['hotel']['previous_sales_sar'], 2, ',', '.') }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Monthly Tab -->
+                    <div class="tab-pane fade" id="tab-monthly">
+                        <p class="small text-muted mb-2">Perbandingan <strong>{{ $monthlyReview['current_label'] }}</strong> vs <strong>{{ $monthlyReview['previous_label'] }}</strong> ({{ $monthlyReview['period_range'] }})</p>
+                        <div class="row g-3">
+                            <div class="col-md-6">
+                                <div class="p-3 border rounded-3">
+                                    <div class="fw-bold small mb-1">Haji &amp; Umrah (IDR)</div>
+                                    <div class="small">Kas Masuk Bulan Ini: <strong>Rp {{ number_format($monthlyReview['haji_umrah']['current_cash_in_idr'], 0, ',', '.') }}</strong></div>
+                                    <div class="small text-muted">Bulan Lalu: Rp {{ number_format($monthlyReview['haji_umrah']['previous_cash_in_idr'], 0, ',', '.') }}</div>
+                                </div>
+                            </div>
+                            <div class="col-md-6">
+                                <div class="p-3 border rounded-3">
+                                    <div class="fw-bold small mb-1">Bisnis Hotel (SAR)</div>
+                                    <div class="small">Omzet Bulan Ini: <strong>SAR {{ number_format($monthlyReview['hotel']['current_sales_sar'], 2, ',', '.') }}</strong></div>
+                                    <div class="small text-muted">Bulan Lalu: SAR {{ number_format($monthlyReview['hotel']['previous_sales_sar'], 2, ',', '.') }}</div>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="col-lg-4">
+            <div class="card border-0 shadow-sm rounded-3 h-100">
+                <div class="card-header bg-white border-0 py-3 d-flex justify-content-between align-items-center">
+                    <h5 class="card-title mb-0 fw-bold fs-6">
+                        <i class="bi bi-list-check text-warning me-2"></i>3 Prioritas Manajemen
+                    </h5>
+                    @if($pendingProposalsCount > 0)
+                    <a href="{{ route('intelligence.automation.index') }}" class="badge bg-warning text-dark text-decoration-none">
+                        {{ $pendingProposalsCount }} Approval
+                    </a>
+                    @endif
+                </div>
+                <div class="card-body pt-0">
+                    @foreach($dailyBriefing['priorities'] as $idx => $prio)
+                    <div class="p-3 rounded-3 bg-light mb-2 border-start border-3 border-{{ $prio['level'] === 'high' ? 'danger' : ($prio['level'] === 'medium' ? 'warning' : 'success') }}">
+                        <div class="fw-bold small text-dark">{{ $idx + 1 }}. {{ $prio['title'] }}</div>
+                        <div class="text-muted" style="font-size: 12px;">{{ $prio['detail'] }}</div>
+                    </div>
+                    @endforeach
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Main Section: Alert Center & Departures Readiness -->
     <div class="row g-4 mb-4">
         <!-- Alert Center Feed -->

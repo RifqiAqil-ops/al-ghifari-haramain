@@ -3,12 +3,12 @@
 namespace App\Http\Controllers\Intelligence;
 
 use App\Http\Controllers\Controller;
+use App\Models\AiActionProposal;
 use App\Models\Departure;
-use App\Models\Equipment;
-use App\Models\Invoice;
 use App\Models\Jamaah;
 use App\Models\SmartInsight;
 use App\Services\Intelligence\DepartureIntelligenceService;
+use App\Services\Intelligence\ExecutiveBriefingService;
 use App\Services\Intelligence\FinancialIntelligenceService;
 use App\Services\Intelligence\PredictiveAnalyticsService;
 use Illuminate\View\View;
@@ -18,12 +18,18 @@ class IntelligenceDashboardController extends Controller
     public function index(
         FinancialIntelligenceService $financialService,
         DepartureIntelligenceService $departureService,
-        PredictiveAnalyticsService $predictiveService
+        PredictiveAnalyticsService $predictiveService,
+        ExecutiveBriefingService $briefingService
     ): View {
         $financialHealth = $financialService->getFinancialHealthIndicators();
         $upcomingReadiness = $departureService->getUpcomingDeparturesReadiness();
         $growthPrediction = $predictiveService->predictJamaahGrowth();
         $equipmentNeeds = $predictiveService->predictEquipmentNeeds();
+
+        $dailyBriefing = $briefingService->getDailyBriefing();
+        $weeklyReview = $briefingService->getWeeklyReview();
+        $monthlyReview = $briefingService->getMonthlyReview();
+        $pendingProposalsCount = AiActionProposal::where('status', 'pending_approval')->count();
 
         $activeAlerts = SmartInsight::where('status', 'active')
             ->orderByRaw("CASE WHEN level = 'critical' THEN 1 WHEN level = 'warning' THEN 2 ELSE 3 END")
@@ -48,6 +54,10 @@ class IntelligenceDashboardController extends Controller
             'upcomingReadiness',
             'growthPrediction',
             'equipmentNeeds',
+            'dailyBriefing',
+            'weeklyReview',
+            'monthlyReview',
+            'pendingProposalsCount',
             'activeAlerts',
             'criticalCount',
             'warningCount',

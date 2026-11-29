@@ -411,11 +411,14 @@ Route::middleware('auth')->group(function () {
         // 1. Executive Intelligence Dashboard
         Route::get('/', [IntelligenceDashboardController::class, 'index'])->name('dashboard');
 
-        // 2. AI Business Assistant
+        // 2. AI Business Assistant & Personal Companion
         Route::middleware('permission:intelligence.chat')->group(function () {
             Route::get('/assistant', [AiAssistantController::class, 'index'])->name('assistant.index');
             Route::post('/assistant/chat', [AiAssistantController::class, 'chat'])->name('assistant.chat');
             Route::post('/assistant/new-conversation', [AiAssistantController::class, 'newConversation'])->name('assistant.new');
+            Route::post('/assistant/messages/{message}/feedback', [AiAssistantController::class, 'feedback'])->name('assistant.feedback')->whereNumber('message');
+            Route::delete('/assistant/conversations/{conversation}/clear', [AiAssistantController::class, 'clearConversation'])->name('assistant.clear')->whereNumber('conversation');
+            Route::post('/assistant/preferences', [AiAssistantController::class, 'savePreferences'])->name('assistant.preferences');
         });
 
         // 3. Smart Financial Intelligence
@@ -457,11 +460,14 @@ Route::middleware('auth')->group(function () {
         Route::get('/reports', [ReportGeneratorController::class, 'index'])->name('reports.index');
         Route::get('/reports/print', [ReportGeneratorController::class, 'print'])->name('reports.print');
 
-        // 10. Automation Engine
+        // 10. Automation Engine & Controlled Execution
         Route::middleware('permission:intelligence.manage')->group(function () {
             Route::get('/automation', [AutomationEngineController::class, 'index'])->name('automation.index');
             Route::patch('/automation/{rule}/toggle', [AutomationEngineController::class, 'toggle'])->name('automation.toggle')->whereNumber('rule');
             Route::post('/automation/{rule}/run', [AutomationEngineController::class, 'runRule'])->name('automation.run')->whereNumber('rule');
+            Route::post('/automation/proposals/generate', [AutomationEngineController::class, 'generateProposals'])->name('automation.proposals.generate');
+            Route::post('/automation/proposals/{proposal}/approve', [AutomationEngineController::class, 'approveProposal'])->name('automation.proposals.approve')->whereNumber('proposal');
+            Route::post('/automation/proposals/{proposal}/reject', [AutomationEngineController::class, 'rejectProposal'])->name('automation.proposals.reject')->whereNumber('proposal');
         });
     });
 });

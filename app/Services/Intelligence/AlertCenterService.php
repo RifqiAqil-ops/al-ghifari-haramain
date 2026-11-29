@@ -4,10 +4,12 @@ namespace App\Services\Intelligence;
 
 use App\Models\Departure;
 use App\Models\Equipment;
+use App\Models\HotelInvoice;
 use App\Models\Invoice;
 use App\Models\SmartInsight;
 use App\Models\User;
 use App\Services\ActivityLogger;
+use App\Services\Hotel\ExchangeRateService;
 use App\Services\Intelligence\DepartureIntelligenceService;
 use App\Services\Intelligence\FinancialIntelligenceService;
 use Carbon\Carbon;
@@ -154,6 +156,71 @@ class AlertCenterService
                     'action_text' => 'Periksa Pembayaran',
                     'action_url' => route('finance.payments.index'),
                     'source_entity_type' => 'invoice',
+                    'source_entity_id' => null,
+                    'status' => 'active',
+                ]);
+                $generatedCount++;
+            }
+        }
+
+        // 5. Scan Hotel Invoices due in <= 3 days or overdue
+        $dueHotelInvoices = HotelInvoice::with('customer')
+            ->whereIn('status', ['issued', 'sebagian'])
+            ->where('remaining_amount_sar', '>', 0)
+            ->whereNotNull('due_date')
+            ->where('due_date', '<=', $today->copy()->addDays(3))
+            ->get();
+
+        foreach ($dueHotelInvoices as $hInv) {
+            $isOverdue = Carbon::parse($hInv->due_date)->isPast();
+            $level = $isOverdue ? 'critical' : 'warning';
+            $title = $isOverdue ? "Invoice Hotel Melewati Jatuh Tempo: {$hInv->invoice_number}" : "Invoice Hotel Jatuh Tempo Dekat: {$hInv->invoice_number}";
+
+            $existing = SmartInsight::where('category', 'hotel')
+                ->where('source_entity_type', 'hotel_invoice')
+                ->where('source_entity_id', $hInv->id)
+                ->where('status', 'active')
+                ->first();
+
+            if (!$existing) {
+                SmartInsight::create([
+                    'category' => 'hotel',
+                    'level' => $level,
+                    'title' => $title,
+                    'summary' => "Tagihan hotel {$hInv->customer?->name} sebesar SAR " . number_format($hInv->remaining_amount_sar, 2, ',', '.') . " belum lunas. Jatuh tempo: " . Carbon::parse($hInv->due_date)->format('d M Y'),
+                    'details' => [
+                        'hotel_invoice_id' => $hInv->id,
+                        'remaining_sar' => (float) $hInv->remaining_amount_sar,
+                        'due_date' => $hInv->due_date?->toDateString(),
+                    ],
+                    'action_text' => 'Lihat Invoice Hotel',
+                    'action_url' => route('hotel.invoices.show', $hInv->id),
+                    'source_entity_type' => 'hotel_invoice',
+                    'source_entity_id' => $hInv->id,
+                    'status' => 'active',
+                ]);
+                $generatedCount++;
+            }
+        }
+
+        // 6. Scan Exchange Rate Health (Alert if fallback or stale)
+        $fx = (new ExchangeRateService())->getLatestRate('SAR', 'IDR');
+        if (in_array($fx['status'] ?? '', ['fallback', 'stale'], true)) {
+            $existingFxAlert = SmartInsight::where('category', 'fx')
+                ->where('source_entity_type', 'exchange_rate')
+                ->where('status', 'active')
+                ->first();
+
+            if (!$existingFxAlert) {
+                SmartInsight::create([
+                    'category' => 'fx',
+                    'level' => 'warning',
+                    'title' => 'Status Kurs SAR/IDR: ' . strtoupper($fx['status']),
+                    'summary' => "Provider kurs sedang menggunakan mode {$fx['status']} ({$fx['provider']}). Periksa koneksi API atau tetapkan kurs manual sebelum menerbitkan invoice hotel baru.",
+                    'details' => $fx,
+                    'action_text' => 'Panel Kurs SAR',
+                    'action_url' => route('hotel.rates.index'),
+                    'source_entity_type' => 'exchange_rate',
                     'source_entity_id' => null,
                     'status' => 'active',
                 ]);

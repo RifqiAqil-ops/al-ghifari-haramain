@@ -14,7 +14,19 @@ class AiConversation extends Model
     protected $fillable = [
         'user_id',
         'title',
+        'mode',
+        'last_intent',
+        'last_topic',
+        'context_summary',
+        'last_activity_at',
     ];
+
+    protected function casts(): array
+    {
+        return [
+            'last_activity_at' => 'datetime',
+        ];
+    }
 
     public function user(): BelongsTo
     {
