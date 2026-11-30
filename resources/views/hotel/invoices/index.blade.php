@@ -22,6 +22,7 @@
                         <tr>
                             <th>No Invoice</th>
                             <th>Pelanggan / Agen</th>
+                            <th>Rincian Tipe Kamar</th>
                             <th>Tanggal &amp; Due Date</th>
                             <th class="text-end">Total (SAR)</th>
                             <th class="text-end">Ekuivalen IDR</th>
@@ -41,6 +42,11 @@
                             <td>
                                 <strong>{{ $inv->customer?->name }}</strong>
                                 <span class="d-block text-muted small">{{ $inv->customer?->company_name }}</span>
+                            </td>
+                            <td>
+                                @foreach($inv->items as $it)
+                                    <span class="badge bg-light text-dark border mb-1">{{ $it->room_type_name }} &times;{{ $it->room_quantity }} ({{ $it->number_of_nights }}m)</span>
+                                @endforeach
                             </td>
                             <td>
                                 <span>{{ $inv->invoice_date->format('d/m/Y') }}</span>

@@ -27,7 +27,7 @@ class HotelReportController extends Controller
         $hotelMetrics = $this->financialService->getHotelFinancialSummary($startDate, $endDate);
         $consolidated = $this->financialService->getConsolidatedCompanyMetrics();
 
-        $invoices = HotelInvoice::with(['customer', 'reservation'])
+        $invoices = HotelInvoice::with(['customer', 'reservation', 'items'])
             ->whereBetween('invoice_date', [$startDate, $endDate])
             ->where('status', '!=', 'batal')
             ->get();

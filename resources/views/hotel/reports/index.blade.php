@@ -83,5 +83,48 @@
             </div>
         </div>
     </div>
+
+    <!-- Rincian Invoice Hotel & Tipe Kamar -->
+    <div class="card border-0 shadow-sm rounded-3">
+        <div class="card-header bg-white border-bottom py-3">
+            <h6 class="fw-bold mb-0 text-dark"><i class="bi bi-building-check text-warning me-2"></i>Rincian Transaksi Invoice Hotel ({{ $invoices->count() }} Invoice)</h6>
+        </div>
+        <div class="card-body p-0">
+            <div class="table-responsive">
+                <table class="table table-hover align-middle mb-0" style="font-size: 13px;">
+                    <thead class="table-light">
+                        <tr>
+                            <th>No Invoice</th>
+                            <th>Pelanggan</th>
+                            <th>Tipe Kamar &amp; Jumlah</th>
+                            <th class="text-end">Total (SAR)</th>
+                            <th class="text-end">Ekuivalen IDR</th>
+                            <th class="text-center">Status</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        @forelse($invoices as $inv)
+                        <tr>
+                            <td><a href="{{ route('hotel.invoices.show', $inv) }}" class="fw-bold text-decoration-none">{{ $inv->invoice_number }}</a></td>
+                            <td>{{ $inv->customer?->name }}</td>
+                            <td>
+                                @foreach($inv->items as $it)
+                                    <span class="badge bg-light text-dark border mb-1">{{ $it->hotel_name }}: {{ $it->room_type_name }} &times;{{ $it->room_quantity }} ({{ $it->number_of_nights }} mlm)</span>
+                                @endforeach
+                            </td>
+                            <td class="text-end fw-bold">SAR {{ number_format($inv->total_amount_sar, 2, ',', '.') }}</td>
+                            <td class="text-end">Rp {{ number_format($inv->total_amount_idr, 0, ',', '.') }}</td>
+                            <td class="text-center"><span class="badge bg-light text-dark border">{{ strtoupper($inv->status) }}</span></td>
+                        </tr>
+                        @empty
+                        <tr>
+                            <td colspan="6" class="text-center py-4 text-muted">Belum ada transaksi invoice hotel pada periode ini.</td>
+                        </tr>
+                        @endforelse
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
 </div>
 @endsection

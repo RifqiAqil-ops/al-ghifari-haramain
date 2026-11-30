@@ -394,6 +394,10 @@ Route::middleware('auth')->group(function () {
 
         // Invoices & Mixed-Currency Payments
         Route::get('/invoices', [HotelInvoiceController::class, 'index'])->name('invoices.index');
+        Route::middleware('permission:hotel.manage')->group(function () {
+            Route::get('/invoices/{invoice}/edit', [HotelInvoiceController::class, 'edit'])->name('invoices.edit')->whereNumber('invoice');
+            Route::put('/invoices/{invoice}', [HotelInvoiceController::class, 'update'])->name('invoices.update')->whereNumber('invoice');
+        });
         Route::get('/invoices/{invoice}', [HotelInvoiceController::class, 'show'])->name('invoices.show')->whereNumber('invoice');
         Route::get('/invoices/{invoice}/print', [HotelInvoiceController::class, 'print'])->name('invoices.print')->whereNumber('invoice');
         Route::middleware('permission:hotel.finance')->group(function () {

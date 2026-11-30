@@ -21,4 +21,9 @@ class HotelInvoiceItem extends Model
     {
         return $this->belongsTo(Hotel::class);
     }
+
+    public function roomType(): BelongsTo
+    {
+        return $this->belongsTo(HotelRoomType::class, 'room_type_id');
+    }
 }

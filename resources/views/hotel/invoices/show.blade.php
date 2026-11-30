@@ -21,6 +21,13 @@
             </p>
         </div>
         <div class="d-flex gap-2">
+            @can('hotel.manage')
+                @if($invoice->status !== 'batal')
+                <a href="{{ route('hotel.invoices.edit', $invoice) }}" class="btn btn-outline-primary shadow-sm btn-sm">
+                    <i class="bi bi-pencil-square me-1"></i> Edit Tipe Kamar
+                </a>
+                @endif
+            @endcan
             <a href="{{ route('hotel.invoices.print', $invoice) }}" target="_blank" class="btn btn-outline-dark shadow-sm btn-sm">
                 <i class="bi bi-printer me-1"></i> Cetak / PDF Invoice
             </a>
